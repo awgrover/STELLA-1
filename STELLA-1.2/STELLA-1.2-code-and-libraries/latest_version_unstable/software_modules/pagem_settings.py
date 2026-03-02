@@ -1,4 +1,5 @@
 # settings page
+# version 1.0
 # Copyright NASA 2025 under MIT open source license
 # Author Paul Mirel
 
@@ -17,96 +18,183 @@ class Settings_Page( Page ):
         self.selection = 0
         self.selection_count = 0
         self.last_selection = 0
+        self.selection_color_index = 6
+        self.field_selected_color_index = 5
+        self.field_not_selected_color_index = 9
         self.field_selected = False
-
+        self.intervals = [1,2,3,4,5,6,7,8,9,10,15,20,25,30,45,60,2*60,3*60,4*60,5*60,10*60,15*60,20*60,30*60,45*60,3600,2*3600,3*3600,4*3600,5*3600,10*3600]
+        self.sample_interval_index = 1
+        self.serial_interval_index = 1
     def make_group( self ):
         self.group = displayio.Group()
-        status_background = vectorio.Rectangle( pixel_shader=self.palette, color_index = 9, width=320, height=240, x=0, y=0 )
-        self.group.append( status_background )
-        title_group = displayio.Group(scale=2, x=10, y=18)
-        title_text = "Settings"
-        title_text_area = label.Label(terminalio.FONT, text=title_text, color=self.palette[0])
-        title_group.append(title_text_area)
-        self.group.append(title_group)
-        spacing_y = 25
+        background = vectorio.Rectangle(pixel_shader=self.palette, color_index=9, width=320, height=240, x=0, y=0)
+        self.group.append( background )
 
-        value_x = 220
-        select_x = 212
-        select_height = 30
-        select_width = 100
-        select_start_y = spacing_y + 4
+        line_spacing = 30
+        start_x = 1
+        line_y = 2
+        select_width = 4
         border_width = 2
+        height_1 = 10
+        offset_1 = 6
+        height_2 = 32
+        offset_2 = 9
+        self.selection_rectangles = []
+        self.value_areas = []
+        self.text_areas = []
 
-        interval_group = displayio.Group(scale=2, x=10, y= 18 + spacing_y)
-        interval_text = "Sample Interval:"
-        interval_text_area = label.Label(terminalio.FONT, text=interval_text, color=self.palette[0])
-        interval_group.append(interval_text_area)
-        self.group.append(interval_group)
+        line_values = ["System Settings:"]
+        line_widths = [300]
+        x = start_x
+        for index in range(0, len(line_values)):
+            text_group = displayio.Group(scale=2, x=x+offset_2, y=line_y+int(height_2/2))
+            self.text_area = label.Label(terminalio.FONT, text=line_values[index], color=self.palette[0])
+            text_group.append(self.text_area)
+            self.text_areas.append(self.text_area)
+            self.group.append(text_group)
+            x += line_widths[index]
 
-        self.interval_value_select = vectorio.Rectangle( pixel_shader=self.palette, color_index = 0, width=select_width,
-                                                            height=select_height, x=select_x, y=select_start_y )
-        self.group.append( self.interval_value_select )
-        self.interval_value_highlight = vectorio.Rectangle( pixel_shader=self.palette, color_index = 9,
-                                                            width=select_width - 2* border_width, height=select_height-2*border_width,
-                                                            x=select_x+border_width, y=select_start_y+border_width )
-        self.group.append( self.interval_value_highlight )
-        self.interval_value_select.hidden = True
+        line_y = line_y + line_spacing
+        line_values = ["Sample interval:", " --"]
+        line_selectable = [ False, True ]
+        line_widths = [200,115]
+        x = start_x
+        for index in range(0, len(line_values)):
+            if line_selectable[index]:
+                selection_rectangle = vectorio.Rectangle(pixel_shader=self.palette, color_index=0, width=line_widths[index],
+                                                                    height=height_2, x=x, y=line_y)
+                selection_rectangle.hidden = False # True
+                self.group.append(selection_rectangle)
+                self.selection_rectangles.append(selection_rectangle)
 
-        interval_value_group = displayio.Group(scale=2, x=value_x, y= 18 + spacing_y)
-        interval_value_text = " -- "
-        self.interval_value_text_area = label.Label(terminalio.FONT, text=interval_value_text, color=self.palette[0])
-        interval_value_group.append(self.interval_value_text_area)
-        self.group.append(interval_value_group)
+                border_rectangle = vectorio.Rectangle(pixel_shader=self.palette, color_index=0, width=line_widths[index]-2*(select_width-border_width),
+                                                                    height=height_2-2*(select_width-border_width), x=x+select_width-border_width, y=line_y+select_width-border_width)
+                self.group.append(border_rectangle)
 
-        burst_group = displayio.Group(scale=2, x=10, y= 18 +2* spacing_y)
-        burst_text = "Burst Count:"
-        burst_text_area = label.Label(terminalio.FONT, text=burst_text, color=self.palette[0])
-        burst_group.append(burst_text_area)
-        self.group.append(burst_group)
+                self.area_rectangle = vectorio.Rectangle(pixel_shader=self.palette, color_index=9, width=line_widths[index]-2*select_width,
+                                                            height=height_2-2*select_width, x=x+select_width, y=line_y+select_width)
+                self.group.append(self.area_rectangle)
+                self.value_areas.append(self.area_rectangle)
 
-        self.burst_value_select = vectorio.Rectangle( pixel_shader=self.palette, color_index = 0, width=select_width,
-                                                        height=select_height, x=select_x, y=select_start_y + spacing_y)
-        self.group.append( self.burst_value_select )
-        self.burst_value_highlight = vectorio.Rectangle( pixel_shader=self.palette, color_index = 9,
-                                                        width=select_width - 2* border_width, height=select_height-2*border_width,
-                                                        x=select_x+border_width, y=select_start_y+border_width + spacing_y)
-        self.group.append( self.burst_value_highlight )
-        self.burst_value_select.hidden = True
+            text_group = displayio.Group(scale=2, x=x+offset_2, y=line_y+int(height_2/2))
+            self.text_area = label.Label(terminalio.FONT, text=line_values[index], color=self.palette[0])
+            self.text_areas.append(self.text_area)
+            text_group.append(self.text_area)
+            self.group.append(text_group)
+            x += line_widths[index]
 
-        burst_value_group = displayio.Group(scale=2, x=value_x, y= 18 + 2*spacing_y)
-        burst_value_text = " -- "
-        self.burst_value_text_area = label.Label(terminalio.FONT, text=burst_value_text, color=self.palette[0])
-        burst_value_group.append(self.burst_value_text_area)
-        self.group.append(burst_value_group)
+        line_y = line_y + line_spacing
+        line_values = ["Burst count:", " --"]
+        line_selectable = [False, True ]
+        line_widths =[200,115]
+        x = start_x
+        for index in range(0, len(line_values)):
+            if line_selectable[index]:
+                selection_rectangle = vectorio.Rectangle(pixel_shader=self.palette, color_index=0, width=line_widths[index],
+                                                                    height=height_2, x=x, y=line_y)
+                selection_rectangle.hidden = True
+                self.group.append(selection_rectangle)
+                self.selection_rectangles.append(selection_rectangle)
 
-        serial_out_group = displayio.Group(scale=2, x=10, y= 18 +3* spacing_y)
-        serial_out_text = "Serial output:"
-        serial_out_text_area = label.Label(terminalio.FONT, text=serial_out_text, color=self.palette[0])
-        serial_out_group.append(serial_out_text_area)
-        self.group.append(serial_out_group)
+                border_rectangle = vectorio.Rectangle(pixel_shader=self.palette, color_index=0, width=line_widths[index]-2*(select_width-border_width),
+                                                                    height=height_2-2*(select_width-border_width), x=x+select_width-border_width, y=line_y+select_width-border_width)
+                self.group.append(border_rectangle)
 
-        serial_out_x_adjust = 72
-        self.serial_out_value_select = vectorio.Rectangle( pixel_shader=self.palette, color_index = 0, width=select_width - serial_out_x_adjust,
-                                                        height=select_height, x=select_x+serial_out_x_adjust, y=select_start_y + 2* spacing_y)
-        self.group.append( self.serial_out_value_select )
-        self.serial_out_value_highlight = vectorio.Rectangle( pixel_shader=self.palette, color_index = 9,
-                                                        width=select_width - 2* border_width-serial_out_x_adjust, height=select_height-2*border_width,
-                                                        x=select_x+border_width+serial_out_x_adjust, y=select_start_y+border_width + 2* spacing_y)
-        self.group.append( self.serial_out_value_highlight )
-        self.serial_out_value_select.hidden = True
+                self.area_rectangle = vectorio.Rectangle(pixel_shader=self.palette, color_index=9, width=line_widths[index]-2*select_width,
+                                                            height=height_2-2*select_width, x=x+select_width, y=line_y+select_width)
+                self.group.append(self.area_rectangle)
+                self.value_areas.append(self.area_rectangle)
 
-        serial_out_value_group = displayio.Group(scale=2, x=value_x+70, y= 18 + 3*spacing_y)
-        serial_out_value_text = " --"
-        self.serial_out_value_text_area = label.Label(terminalio.FONT, text=serial_out_value_text, color=self.palette[0])
-        serial_out_value_group.append(self.serial_out_value_text_area)
-        self.group.append(serial_out_value_group)
+            text_group = displayio.Group(scale=2, x=x+offset_2, y=line_y+int(height_2/2))
+            self.text_area = label.Label(terminalio.FONT, text=line_values[index], color=self.palette[0])
+            self.text_areas.append(self.text_area)
+            text_group.append(self.text_area)
+            self.group.append(text_group)
+            x += line_widths[index]
 
-        text_group = displayio.Group(scale=2, x=10, y= 18 +4* spacing_y)
-        text = "TBD allow user to set vals"
-        text_area = label.Label(terminalio.FONT, text=text, color=self.palette[0])
-        text_group.append(text_area)
-        self.group.append(text_group)
+        line_y = line_y + line_spacing
+        line_values = ["Serial output:", " -- "]
+        line_selectable = [False, True ]
+        line_widths = [200,115]
+        x = start_x
+        for index in range(0, len(line_values)):
+            if line_selectable[index]:
+                selection_rectangle = vectorio.Rectangle(pixel_shader=self.palette, color_index=0, width=line_widths[index],
+                                                                    height=height_2, x=x, y=line_y)
+                selection_rectangle.hidden = True
+                self.group.append(selection_rectangle)
+                self.selection_rectangles.append(selection_rectangle)
 
+                border_rectangle = vectorio.Rectangle(pixel_shader=self.palette, color_index=0, width=line_widths[index]-2*(select_width-border_width),
+                                                                    height=height_2-2*(select_width-border_width), x=x+select_width-border_width, y=line_y+select_width-border_width)
+                self.group.append(border_rectangle)
+
+                self.area_rectangle = vectorio.Rectangle(pixel_shader=self.palette, color_index=9, width=line_widths[index]-2*select_width,
+                                                            height=height_2-2*select_width, x=x+select_width, y=line_y+select_width)
+                self.group.append(self.area_rectangle)
+                self.value_areas.append(self.area_rectangle)
+
+            text_group = displayio.Group(scale=2, x=x+offset_2, y=line_y+int(height_2/2))
+            self.text_area = label.Label(terminalio.FONT, text=line_values[index], color=self.palette[0])
+            self.text_areas.append(self.text_area)
+            text_group.append(self.text_area)
+            self.group.append(text_group)
+            x += line_widths[index]
+
+        line_y = line_y + line_spacing
+        line_values = ["Serial interval:", " --"]
+        line_selectable = [False, True ]
+        line_widths = [200,115]
+        x = start_x
+        for index in range(0, len(line_values)):
+            if line_selectable[index]:
+                selection_rectangle = vectorio.Rectangle(pixel_shader=self.palette, color_index=0, width=line_widths[index],
+                                                                    height=height_2, x=x, y=line_y)
+                selection_rectangle.hidden = True
+                self.group.append(selection_rectangle)
+                self.selection_rectangles.append(selection_rectangle)
+
+                border_rectangle = vectorio.Rectangle(pixel_shader=self.palette, color_index=0, width=line_widths[index]-2*(select_width-border_width),
+                                                                    height=height_2-2*(select_width-border_width), x=x+select_width-border_width, y=line_y+select_width-border_width)
+                self.group.append(border_rectangle)
+
+                self.area_rectangle = vectorio.Rectangle(pixel_shader=self.palette, color_index=9, width=line_widths[index]-2*select_width,
+                                                            height=height_2-2*select_width, x=x+select_width, y=line_y+select_width)
+                self.group.append(self.area_rectangle)
+                self.value_areas.append(self.area_rectangle)
+
+            text_group = displayio.Group(scale=2, x=x+offset_2, y=line_y+int(height_2/2))
+            self.text_area = label.Label(terminalio.FONT, text=line_values[index], color=self.palette[0])
+            self.text_areas.append(self.text_area)
+            text_group.append(self.text_area)
+            self.group.append(text_group)
+            x += line_widths[index]
+
+        line_y = line_y + line_spacing+14
+        line_values = ["Set default values in the user_settings.py file"]
+        line_selectable = [False ]
+        line_widths = [320]
+        x = start_x +10
+        for index in range(0, len(line_values)):
+            text_group = displayio.Group(scale=1, x=x+offset_1, y=line_y+int(height_1/2))
+            self.text_area = label.Label(terminalio.FONT, text=line_values[index], color=self.palette[0])
+            self.text_areas.append(self.text_area)
+            text_group.append(self.text_area)
+            self.group.append(text_group)
+            x += line_widths[index]
+
+        line_y = line_y + height_1+2
+        line_values = ["in the CIRCUITPY/configuration_files/ folder"]
+        line_selectable = [False ]
+        line_widths = [320]
+        x = start_x +10
+        for index in range(0, len(line_values)):
+            text_group = displayio.Group(scale=1, x=x+offset_1, y=line_y+int(height_1/2))
+            self.text_area = label.Label(terminalio.FONT, text=line_values[index], color=self.palette[0])
+            self.text_areas.append(self.text_area)
+            text_group.append(self.text_area)
+            self.group.append(text_group)
+            x += line_widths[index]
 
         # RETURN
         select_width = 4
@@ -114,13 +202,15 @@ class Settings_Page( Page ):
         return_select_y = 240 - 4 - 2 - return_height - select_width
         return_select_height = return_height + 2*select_width
         return_y = return_select_y + select_width
-        return_text_y = return_y + 14
+        return_text_y = return_y + 12
         return_select_width = 100
         return_select_x = 320 - 4 - return_select_width
         return_x = return_select_x + select_width
         self.return_select = vectorio.Rectangle(pixel_shader=self.palette, color_index=0, width=return_select_width, height=return_select_height, x=return_select_x, y=return_select_y)
         self.group.append( self.return_select )
-        #self.return_select.hidden = True
+        self.selection_rectangles.append(self.return_select)
+        self.selection_count += 1
+        self.return_select.hidden = True
         return_control_width = return_select_width - 2 * select_width
         self.return_color = vectorio.Rectangle(pixel_shader=self.palette, color_index=19, width=return_control_width, height=return_height, x=return_x, y=return_y)
         self.group.append( self.return_color )
@@ -131,52 +221,101 @@ class Settings_Page( Page ):
         return_group.append(self.return_text_area)
         self.group.append(return_group)
 
+        self.selection_count = len( self.selection_rectangles )
         return self.group
 
     def action( self ):
-        self.instrument.active_page_number = self.instrument.previous_page_number
+        if self.instrument.encoder_increment != 0:
+            if self.field_selected:
+                if self.selection == 0:
+                    self.sample_interval_index += self.instrument.encoder_increment
+                    if self.sample_interval_index < 0:
+                        self.sample_interval_index = 0
+                    if self.sample_interval_index > len(self.intervals) -1:
+                        self.sample_interval_index = len(self.intervals) -1
+                    self.instrument.sample_interval_s = self.intervals[self.sample_interval_index]
+                if self.selection == 1:
+                    set_burst_count = self.instrument.burst_count + self.instrument.encoder_increment
+                    if set_burst_count < 1:
+                        set_burst_count = 1
+                    if set_burst_count > 20:
+                        set_burst_count = 20
+                    self.instrument.burst_count = set_burst_count
+                if self.selection == 2:
+                    self.instrument.serial_out = not self.instrument.serial_out
+                if self.selection == 3:
+                    self.serial_interval_index += self.instrument.encoder_increment
+                    if self.serial_interval_index < 0:
+                        self.serial_interval_index = 0
+                    if self.serial_interval_index > len(self.intervals) -1:
+                        self.serial_interval_index = len(self.intervals) -1
+                    self.instrument.serial_interval_s = self.intervals[self.serial_interval_index]
+                if self.selection == 4:
+                    self.instrument.active_page_number = self.instrument.pages_dict["Main"]
+            self.instrument.encoder_increment = 0
+            self.update_values()
 
-    def update_selection( self ):
-        pass
+        if self.instrument.button_pressed:
+            if self.selection == 4:
+                self.instrument.active_page_number = self.instrument.pages_dict["Main"]
+            else:
+                self.field_selected = not self.field_selected
+                if self.selection == 0:
+                    if self.field_selected:
+                        self.value_areas[0].color_index = self.field_selected_color_index
+                    else:
+                        self.value_areas[0].color_index = self.field_not_selected_color_index
+                if self.selection == 1:
+                    if self.field_selected:
+                        self.value_areas[1].color_index = self.field_selected_color_index
+                    else:
+                        self.value_areas[1].color_index = self.field_not_selected_color_index
+                if self.selection == 2:
+                    if self.field_selected:
+                        self.value_areas[2].color_index = self.field_selected_color_index
+                    else:
+                        self.value_areas[2].color_index = self.field_not_selected_color_index
+                if self.selection == 3:
+                    if self.field_selected:
+                        self.value_areas[3].color_index = self.field_selected_color_index
+                    else:
+                        self.value_areas[3].color_index = self.field_not_selected_color_index
 
-    def hide_all_selections( self ):
-        pass
+            self.instrument.button_pressed = False
+            self.update_values()
 
     def update_values( self ):
-        self.instrument.active_page_number = 2
-        intervals = self.instrument.sample_interval_s
-        #print( intervals )
+        self.text_areas[2].text = self.interval_units( self.instrument.sample_interval_s )
+        self.text_areas[4].text = "{}".format(self.instrument.burst_count)
+        if self.instrument.serial_out:
+            self.text_areas[6].text = "enabled"
+        else:
+            self.text_areas[6].text = "disabled"
+        self.text_areas[8].text = self.interval_units( self.instrument.serial_interval_s )
+
+    def update_selection(self):
+        self.selection_rectangles[self.last_selection].hidden = True
+        self.selection_rectangles[self.selection].hidden = False
+
+    def hide_all_selections( self ):
+        for item in self.selection_rectangles:
+            if item.hidden == False:
+                item.hidden = True
+
+
+    def interval_units( self, intervals ):
         intervalm = intervals / 60
         intervalh = intervalm / 60
         intervald = intervalh / 24
-        #print( intervals, intervalm, intervalh, intervald )
-        if intervals < 10:
-            interval_text = " {}s".format(int(intervals))
-        elif intervals < 60:
+        if intervals < 60:
             interval_text = "{}s".format(int(intervals))
-        elif intervalm < 10:
-            interval_text = " {}m".format(int(intervalm))
-        elif intervals < 60:
+        elif intervalm < 60:
             interval_text = "{}m".format(int(intervalm))
-        elif intervalh < 10:
-            interval_text = " {}h".format(int(intervalh))
-        elif intervalh < 60:
+        elif intervalh < 24:
             interval_text = "{}h".format(int(intervalh))
-        elif intervald < 10:
-            interval_text = " {}d".format(int(intervald))
         else:
             interval_text = "{}d".format(int(intervald))
-        self.interval_value_text_area.text = interval_text
-        if self.instrument.burst_count < 10:
-            burst_text = " {}".format(self.instrument.burst_count)
-        else:
-            burst_text = "{}".format(self.instrument.burst_count)
-        #if instrument.usb_serial_out:
-        #    self.serial_out_value_text_area.text = "Y"
-        #else:
-        #    self.serial_out_value_text_area.text =
-
-        self.burst_value_text_area.text = burst_text
+        return interval_text
 
 def make_settings_page( instrument ):
     instrument.welcome_page.announce( "make_settings_page" )

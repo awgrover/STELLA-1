@@ -3,8 +3,8 @@ DEVICE_TYPE = "as7341_spectral_sensor"
 # Copyright NASA 2025
 # Author Paul Mirel
 
-from adafruit_as7341 import AS7341
-from adafruit_as7341 import Gain as AS7341_Gain
+from adafruit_as7341_nonblocking import AS7341
+from adafruit_as7341_nonblocking import Gain as AS7341_Gain
 from .classm_device import Device
 
 
@@ -92,14 +92,15 @@ class as7341_Spectrometer( Device ):
         #self.tsis_cal_counts_per_irradiance = 1405.9, 2079.6, 2631.6, 3556.8, 4246.0, 5060.6, 6888.9, 9130.9
         # first principles calibration by Sten Odenwald of NASA Heliophysics
         # TBD print( "as7341 Sten O cal counts per irradiance at what gain?  TBD " )
+        # WHAT UNITS? Need calibration.
         self.steno_cal_counts_per_irradiance = 4398.0, 6104.0, 7583.0, 9972.0, 11536.0, 13374.0, 17115.0, 20916.0
         self.calibration_error = 0.6
         self.irradiance = [0,0,0,0,0,0,0,0]
         self.dict_stenocal = {}
         self.swob.led_current = 50
-        self.gain_list = [ 0.5, 1, 2, 4, 8, 16, 32, 64, 128, 256 ]
+        self.gain_list = [ 0.5, 1, 2, 4, 8, 16, 32, 64, 128, 256, 512 ]
         self.gain_index = 5
-        self.integration_time_ms_list = [1,10,20,30,40,50,60,70,80,90,100,110,120,130,140,150,160,170,180]
+        self.integration_time_ms_list = [1,10,20,30,40,50,60,70,80,90,100,110,120,130,140,150,160,170,180,200,250,300,350,400,450,500,550,600,650,700,750,800,850,900,950,1000]
         self.integration_time_number_of_choices = len(self.integration_time_ms_list)
         self.integration_time_index = 8
         self.lamp_selection_list = ["Vis mA"]
@@ -158,7 +159,12 @@ class as7341_Spectrometer( Device ):
     def set_integration_time( self, index ):
         #library sets atime = 100, astep = 999, which is an unusable combination, ADC saturated at 101000.
         # (astep, atime)
-        integration_time_settings_list = [ (127,2),(127,27),(127,54),(127,82),(127,111),(127,140),(127,167),(127,196),(127,225),(127,252),(255,140),(255,154),(255,168),(255,182),(255,196),(255,210),(255,224),(255,238),(255,252) ]
+        integration_time_settings_list = [ (127,2),(127,27),(127,54),(127,82),(127,111),(127,140),
+                                            (127,167),(127,196),(127,225),(127,252),(255,140),(255,154),
+                                            (255,168),(255,182),(255,196),(255,210),(255,224),(255,238),(255,252),
+                                            (300,239),(376,239),(450,239),(525,239),(600,239),(675,239),(750,239),
+                                            (825,239),(900,239),(975,239),(1050,239),(1125,239),(1200,239),(1275,239),
+                                            (1350,239),(1425,239),(1500,239)]
         try:
             self.swob.astep = integration_time_settings_list[index][0]
             self.swob.atime = integration_time_settings_list[index][1]

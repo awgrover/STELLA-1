@@ -1,4 +1,4 @@
-SOFTWARE_VERSION_NUMBER = "0.9.0"
+SOFTWARE_VERSION_NUMBER = "1.1.0"
 DEVICE_TYPE = "STELLA-1.2"
 # STELLA-1.2 multifunction instrument
 # Copyright NASA 2025 under MIT open source license
@@ -104,6 +104,9 @@ def main():
         buzzer.mute = False
         buzzer.set(932, 130) # frequency in Hz, time in ms. 932 Hz is B flat in octave 5. Fairly pleasant through this piezo driver, though maybe a bit medical in tone.
         buzzer.beep()
+    else:
+        buzzer = False
+
     battery_indicator = initialize_led( board.LED )
 
     instrument = create_instrument( i2c_bus, spi_bus, gps_uart_bus, UID, buzzer )
@@ -112,6 +115,7 @@ def main():
 
     supply_5V = devicem_supply_5V.initialize_supply_5V(instrument)
 
+    lab_spec_present = [False,False,False]
     instrument.spectral_sensors_detected = False
     # initialize spectral sensors
     if True:
@@ -123,6 +127,9 @@ def main():
             print("as7341 found")
             from software_modules import spectralm_as7341 #VIS
             as7341_spectrometer = spectralm_as7341.initialize_as7341_spectrometer( instrument )
+            lab_spec_present[0] = True
+        else:
+            as7341_spectrometer = False
         if ('0x49') in devices_present_hex:
             print("as7265x found ")
             from software_modules import spectralm_as7265x #VIS+NIR
@@ -131,10 +138,12 @@ def main():
             instrument.spectral_sensors_detected = True
 
     # initialize sensors
+
     gps = devicem_gps.initialize_gps( instrument )
     if ('0x48') in devices_present_hex:
         from software_modules import devicem_ads1015
         ads1015_12_bit_adc = devicem_ads1015.initialize_ads1015_12_bit_adc( instrument )
+        lab_spec_present[1] = True
     if ('0x4a') in devices_present_hex:
         from software_modules import devicem_ads1115
         ads1115_16_bit_adc = devicem_ads1115.initialize_ads1115_16_bit_adc( instrument ) ### connect ADDR to SDA to set address
@@ -187,6 +196,10 @@ def main():
     if ('0x62') in devices_present_hex:
         from software_modules import devicem_scd4x
         scd4x_co2_sensor = devicem_scd4x.initialize_scd4x_co2_sensor( instrument )
+    if ('0x64') in devices_present_hex:
+        from software_modules import devicem_mcp4728
+        mcp4728_quad_dac = devicem_mcp4728.initialize_mcp4728_quad_dac( instrument )
+        lab_spec_present[2] = True
     if ('0x37') in devices_present_hex:
         pass
         #from adafruit_seesaw.seesaw import Seesaw
@@ -200,6 +213,14 @@ def main():
         from software_modules import devicem_vl53l1x
         vl53l1x_4m_range_sensor = devicem_vl53l1x.initialize_vl53l1x_4m_range_sensor( instrument )
 
+    analog_in_0 = AnalogIn(board.A0)
+    if mlx90614_surface_thermometer.pn and as7265x_spectrometer.pn:
+        from software_modules import devicem_lv_ez_rangefinder
+        lv_ez_rangefinder = devicem_lv_ez_rangefinder.initialize( instrument, analog_in_0, supply_5V )
+        supply_5V.enable()
+    else:
+        lv_ez_rangefinder = False
+
     instrument.welcome_page.announce( "Found {} sensors".format( len(instrument.sensors_present) + len(instrument.spectral_sensors_present)))
 
     for sensor in instrument.spectral_sensors_present:
@@ -207,13 +228,7 @@ def main():
     instrument.make_wavelength_bands_list()
 
 
-    '''
-    analog_in_0 = AnalogIn(board.A0)
-    if mlx90614_surface_thermometer.pn and as7265x_spectrometer.pn:
-        lv_ez_mb1013_rangefinder = initialize_lv_ez_mb1013_rangefinder( instrument, analog_in_0, sense_5V )
-    else:
-        lv_ez_mb1013_rangefinder = False
-    '''
+
     gc.collect()
     mem_free_after_devices = gc.mem_free()
     print( "memory free after device object creations = {} kB, {} %".format(int(gc.mem_free()/1000),
@@ -224,16 +239,19 @@ def main():
 
     controls_page = pagem_controls.make_controls_page( instrument, gps, battery_monitor )
     main_menu_page = pagem_main_menu.make_main_menu_page( instrument )
-    status_page = pagem_status.make_status_page( instrument )
+    status_page = pagem_status.make_status_page( instrument, battery_monitor )
     settings_page = pagem_settings.make_settings_page( instrument )
     sensors_page = pagem_sensors.make_sensors_page( instrument )
-    #time_place_page = pagem_time_place.make_time_place_page( instrument )
+    time_place_page = pagem_time_place.make_time_place_page( instrument )
     #air_page = pagem_air.make_air_page( instrument )
     heat_page = pagem_heat.make_heat_page( instrument )
-    lab_spec_page = pagem_lab_spec.make_lab_spec_page( instrument )
+    if all(lab_spec_present):
+        lab_spec_page = pagem_lab_spec.make_lab_spec_page( instrument, as7341_spectrometer, onboard_neopixel )
+    else:
+        lab_spec_page = pagem_lab_spec.make_lab_spec_missing_page( instrument )
     start = time.monotonic()
 
-    if instrument.spectral_sensors_detected:
+    if instrument.spectral_sensors_detected and not all(lab_spec_present):
         light_page = pagem_light.make_light_page( instrument )
         exposure_page = pagem_exposure.make_exposure_page( instrument )
     else:
@@ -246,6 +264,7 @@ def main():
     #print( instrument.pages_dict )
 
 
+
     gc.collect()
     mem_free_after_pages = gc.mem_free()
     print( "memory free after page creations = {} kB, {} %".format(int(gc.mem_free()/1000), int(100*(gc.mem_free()/1000)/start_mem_free_kB )))
@@ -254,9 +273,9 @@ def main():
                                             int( 100 * ( mem_free_after_devices - mem_free_after_pages)/1000/start_mem_free_kB)))
 
 
-    system_update_period_start = time.monotonic()
-    system_update_period_s = 4
 
+    system_update_period_s = 60
+    system_update_period_start = time.monotonic() - system_update_period_s + 10
     operational = True
     first_sample_time = time.monotonic()
     last_sample_time = time.monotonic() - instrument.sample_interval_s
@@ -272,15 +291,12 @@ def main():
     loop_times = []
 
     if True: #False: #non-menu startup page
-        if False: #go to startup page
-            instrument.active_page_number = instrument.pages_dict["Lab_Spec"]
-        if False: #go to startup page
-            instrument.active_page_number = instrument.pages_dict["Sensors"]
-            sensors_page.choose_sensor( instrument.sensors_present[1] )
-        if False:
-            instrument.active_page_number = instrument.pages_dict["Heat"]
         if instrument.spectral_sensors_detected:
             instrument.active_page_number = instrument.pages_dict["Light"]
+        if all(lab_spec_present):
+            instrument.active_page_number = instrument.pages_dict["Lab_Spec"]
+        if False:
+            instrument.active_page_number = instrument.pages_dict["Heat"]
 
     try:
         if buzzer: buzzer.beep()
@@ -300,6 +316,7 @@ def main():
             if instrument.active_page_number == instrument.pages_dict["Lab_Spec"]:
                 instrument.handle_inputs()
                 instrument.update_active_page()
+                time.sleep(0.01)
             elif instrument.active_page_number == instrument.pages_dict["Sensors"]:
                 sensor = instrument.sensors_present[sensors_page.sensor_choice]
                 sensor.read()
@@ -322,6 +339,7 @@ def main():
                 sample_stop_time = time.monotonic()
                 sample_time = sample_stop_time - sample_start_time
                 #print( "sample_time, all sensors, s = ", round(sample_time,3))
+                #print("call to update active page from line 325, page number",instrument.active_page_number, instrument.combined)
                 instrument.update_active_page()
                 if instrument.active_page_number == instrument.pages_dict["Light"]:
                     light_page.update_plot()
@@ -358,12 +376,12 @@ def main():
                         print()
                         last_serial_time = time.monotonic()
 
-                if battery_monitor.percentage < 20:
-                    flash_indicator( battery_indicator )
-                if time.monotonic() > system_update_period_start + system_update_period_s:
-                    instrument.check_calendar_day()
-                    instrument.sync_rtc_to_gps_time(gps)
-                    system_update_period_start = time.monotonic()
+            if battery_monitor.percentage < 20:
+                flash_indicator( battery_indicator )
+            if time.monotonic() > system_update_period_start + system_update_period_s:
+                instrument.check_calendar_day()
+                instrument.sync_rtc_to_gps_time(gps.timestruct)
+                system_update_period_start = time.monotonic()
             loop_stop = time.monotonic()
             loop_time = loop_stop - loop_start
             #print("loop time {} s".format( loop_time ))
@@ -430,6 +448,7 @@ class Instrument:
         self.vfs = False
         self.make_header()
         self.combined = False
+        self.rtc_syncd_to_gps = False
 
     def show_active_page( self ):
         if self.active_page_number != self.last_active_page_number:
@@ -460,6 +479,7 @@ class Instrument:
 
     def handle_inputs( self ):
         self.check_inputs()
+        self.combined = False
         if self.input_flag:
             active_page = self.pages_list[ self.last_active_page_number ]
             controls_page = self.pages_list[ self.pages_dict["Controls"] ]
@@ -469,8 +489,6 @@ class Instrument:
             else:
                 if active_page.page_name == "Main" or active_page.page_name == "Light" or active_page.page_name == "Heat":
                     self.combined = True
-                else:
-                    self.combined = False
                 if self.encoder_increment != 0:
                     #TBD lab_spec_page selection combined with light_page
                     #print( "track the selection and hand off between both controls and the active page" )
@@ -520,7 +538,7 @@ class Instrument:
             self.input_flag = True
         self.rotary_encoder.read_button()
         if self.rotary_encoder.button_flag:
-            self.buzzer.beep()
+            if self.buzzer: self.buzzer.beep()
             self.button_pressed = True
             self.rotary_encoder.button_flag = False
             self.input_flag = True
@@ -542,9 +560,11 @@ class Instrument:
                 controls_page.hide_all_selections()
                 active_page.update_selection()
         else:
-            self.pages_list[ self.active_page_number ].update_values()
-        #except Exception as err:
-        #    print("values update failed: ", err)
+            try:
+                self.pages_list[ self.active_page_number ].update_values()
+                #print("update active page")
+            except Exception as err:
+                print("values update failed: ", err)
 
 
     def update_batch(self):
@@ -554,7 +574,7 @@ class Instrument:
         self.iso_time = self.hardware_clock.get_iso_time_now()
         self.decimal_time = self.hardware_clock.get_decimal_hour_now()
     def update_filename(self):
-        update_filename( self )
+        functionm_file.update_filename( self )
         print( "filename_in_use:", self.filename )
     def check_calendar_day( self ):
         self.datestamp = self.hardware_clock.get_datestamp_now()
@@ -566,13 +586,11 @@ class Instrument:
             self.session_tag = "{}-{}-session-".format(self.uid, self.iso_time)
             self.measurement_counter = 0
 
-    def sync_rtc_to_gps_time(self, gps):
-        if gps.timestruct is not None:
-            #self.hardware_clock.sync_to_struct(timestruct)
-            #print("sync'd to gps")
-            print("attempt sync to gps")
+    def sync_rtc_to_gps_time(self,timestruct):
+        if timestruct is not None:
+            self.rtc_syncd_to_gps = self.hardware_clock.sync_to_struct(timestruct)
         else:
-            print("no time data")
+            self.rtc_syncd_to_gps = False
 
     def make_pages_dictionary( self ):
         self.pages_dict = {}
