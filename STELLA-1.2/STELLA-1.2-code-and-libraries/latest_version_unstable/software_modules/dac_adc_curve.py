@@ -13,21 +13,23 @@ class DACADCCurve (curve_a_vs_b.PieceWise):
     Examine .error after: tells you if the data is unusable
 
     After acquire or load:
-    To invert: dac_value = .dac_for_mA(some_mA)
+    To invert: dac_value = .invert(some_mA)
     """
 
     Intervals = 24 # but we do 4x during the first 1/6 of range
     # Definitely shows effects of heating: dac results in higher mA measures
     # This is a crude cool-down between measures
     CoolDownTime = 1.5 # secs, proportional to max_dac
+    MaxDac = (1<<16) - 1 # should be from the mcp4728 object
 
     def __init__(self, instrument, dac_channel, adc_channel):
         self.dac_channel = dac_channel # e.g. 'a'
         self.adc_channel = adc_channel # e.g. 0
 
-        super().__init__(name = "dac_adc_excitation_{dac_channel}{adc_channel}")
-
-        self.error = 'None' # till there is
+        super().__init__(
+            name = f"dac_adc_excitation_{dac_channel}{adc_channel}", 
+            file_prefix = f"# From uid {instrument.uid}"
+        )
 
         def want(name):
             # the sensor by name, should be in `instrument`
@@ -43,10 +45,33 @@ class DACADCCurve (curve_a_vs_b.PieceWise):
         self.adc = want('ads1015')
 
     def interval(self, min_dac, max_dac, last_dac):
+        # more intervals a low-end
         if (last_dac-min_dac) < (max_dac - min_dac)/6:
             return 4 * self.Intervals
         else:
             return self.Intervals
+
+    def find_dynamic_minmax(self):
+
+        max_dac = self.MaxDac # to start
+        last_mA = 0.0
+        def till_maxed_out(mA):
+            nonlocal last_mA
+
+            if mA >= last_mA:
+                last_mA = mA
+                #print(f"   move lower: {last_mA}")
+                return False # move lower
+            else:
+                #print(f"   move higher: {last_mA}")
+                return True # move higher
+
+        print("# Find max")
+        max_dac = self.find_extreme(max_dac, till_maxed_out) + 1 # always give 1 less than actual max
+        print("# Find min")
+        min_dac = self.find_extreme(max_dac, lambda v : v <= 0.0)
+
+        return min_dac,max_dac
 
     def acquire(self):
         if not self.dac or not self.fiveV or not self.adc:
@@ -55,35 +80,14 @@ class DACADCCurve (curve_a_vs_b.PieceWise):
 
         self.init_led()
 
-        max_dac = (1<<16) - 1
-        last_mA = 0.0
-        def till_maxed_out(mA):
-            nonlocal last_mA
-
-            if mA >= last_mA:
-                last_mA = mA
-                print(f"   move lower: {last_mA}")
-                return False # move lower
-            else:
-                print(f"   move higher: {last_mA}")
-                return True # move higher
-
-        """
-        print("# Find max")
-        max_dac = self.find_extreme(max_dac, till_maxed_out) + 1
-        print("# Find min")
-        min_dac = self.find_extreme(max_dac, lambda v : v <= 0.0)
-        """
-
-        #min_dac,max_dac = 12442,23952
-        min_dac,max_dac = 12383,23888
+        min_dac,max_dac = self.find_dynamic_minmax()
 
         last_dac = min_dac
 
         delta_range = max_dac - min_dac
         print(f"## Acquire DAC->ADC {min_dac}..{max_dac}")
 
-        measures = {} # at every interval
+        # self.measures at every interval, init'd by super class
 
         # we actually step by a float
         v_f = min_dac
@@ -91,31 +95,36 @@ class DACADCCurve (curve_a_vs_b.PieceWise):
         last_v = None
         while v_f <= max_dac:
             v = int(v_f)
+
             new_mA = self.dac_and_read( v, max_dac )
-            if last_v is not None and measures[ last_v ] == new_mA:
+
+            if last_v is not None and self.measures[ last_v ] == new_mA:
                 pass # don't record same adc->dac
             else:
-                measures[ v ] = new_mA
-                print(f"  # measure {v} = {measures[ v ]} d{step}")
+                self.measures[ v ] = new_mA
+                print(f"  # measure {v} = {self.measures[ v ]} d{step}")
                 last_v = v
 
             if v_f == max_dac:
+                # not strictly necessary
                 break
 
             step = delta_range / self.interval(min_dac,max_dac, v)
             v_f += step
+
             if v_f > max_dac:
+                # because we tend to step past the max, and we want to measure there
                 v_f = max_dac
 
-        print(f"# Measures {self.print_measures(measures)}")
+        print(f"# Measures {self.print_measures()}")
 
-    def print_measures(self, measures):
+    def print_measures(self):
         last_adc_value = 0
         last_mA = 0
         print("adc d_adc dac-mA d_dac adc/mA")
 
-        for i,adc_value in enumerate(sorted(measures.keys())):
-            mA = measures[adc_value]
+        for i,adc_value in enumerate(sorted(self.measures.keys())):
+            mA = self.measures[adc_value]
             if i==0:
                 print(f"{adc_value} {0} {mA} {0} {0}")
             else:
@@ -127,7 +136,7 @@ class DACADCCurve (curve_a_vs_b.PieceWise):
             last_mA = mA
         
     def dac_and_read(self, dac_value, max_dac):
-        print(f"dac and read {dac_value}... sleep {dac_value/max_dac}")
+        #print(f"dac and read {dac_value}... sleep {dac_value/max_dac}")
         time.sleep( self.CoolDownTime * (dac_value/max_dac) )
         
         # turn on dac
@@ -167,7 +176,7 @@ class DACADCCurve (curve_a_vs_b.PieceWise):
             if range['a'] == range['b']:
                 break
             
-            v = self.dac_and_read( test_v )
+            v = self.dac_and_read( test_v, max_v )
             print(f"# Tried {test_v}/{range} : {v}")
 
             if low_fn(v):
@@ -182,9 +191,3 @@ class DACADCCurve (curve_a_vs_b.PieceWise):
         if range['b'] == max_v or range['a'] == 0:
             self.error = f"Failed to find 0 for dac at {range}"
         return test_v
-            
-
-def acquire(instrument, dac_channel, adc_channel):
-    o = DACADCCurve(instrument, dac_channel, adc_channel)
-    o.acquire()
-    return o

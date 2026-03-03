@@ -158,17 +158,61 @@ def do_ls(cmd, instrument, args):
             print("File")
 
                 
+@dyncmd("--- filename  # print file, default relative to /sd")
+def do_cat(cmd, instrument, args):
+    args = args.split(' ') if args is not None else []
+    if len(args) != 1:
+        print("Need a file path")
+        return
+
+    path = args[0]
+    if not path.startswith('/'):
+        path = f"/sd/{path}"
+
+    try:
+        with open(path,'r') as fh:
+            for l in fh:
+                sys.stdout.write(l)
+    except OSError as e:
+        print( e )
+
 @dyncmd("--- # acquire a curve for dac->adc")
 #def do_t_dac2adc(cmd, instrument, args):
 def do_t(cmd, instrument, args):
-    if not instrument.PieceWise:
-        print("No instrument.PieceWise")
-        return
-
     from software_modules import dac_adc_curve
 
-    o = dac_adc_curve.acquire(instrument, 'a', 0)
+    o = dac_adc_curve.DACADCCurve(instrument, 'a', 0)
+    o.acquire_and_save()
     print(f"# Errors: {o.error}")
+
+@dyncmd("--- # acquire-and-save a curve for dac->adc")
+def do_ts(cmd, instrument, args):
+    from software_modules import dac_adc_curve
+
+    o = dac_adc_curve.DACADCCurve(instrument, 'a', 0)
+    print( o.acquire_and_save() )
+    print(f"# Errors: {o.error}")
+
+@dyncmd("--- [ mA ... ] # load a curve for dac->adc, and give dac for mA")
+def do_tl(cmd, instrument, args):
+    from software_modules import dac_adc_curve
+
+    o = dac_adc_curve.DACADCCurve(instrument, 'a', 0)
+    o.load()
+    print(f"# Errors: {o.error}")
+    m = o.measures
+    m_min,m_max = min(*m.keys()), max(*m.keys())
+    print(f"# a range {m_min}..{m_max} : {m[m_min]}..{m[m_max]}")
+
+    args = args.split(' ') if args is not None else []
+    for mA in args:
+        try:
+            mA = int(mA)
+        except ValueError:
+            print(f"# Not an int: '{mA}'")
+            continue
+            
+        print( o.invert( mA ) )
 
 @dyncmd("--- # list commands")
 def do_help(_, instrument, which):
