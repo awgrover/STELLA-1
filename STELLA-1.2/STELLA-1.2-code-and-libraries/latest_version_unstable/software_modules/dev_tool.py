@@ -1,0 +1,178 @@
+print("✅ Loading dev_tools module")
+import supervisor, sys
+
+say_prompt = True
+def loop(instrument):
+    global say_prompt
+
+    if supervisor.runtime.serial_bytes_available:
+        say_prompt = True # for next time
+        all_cli = input()
+        if all_cli == '':
+            return
+
+        commands = [x.lstrip() for x in all_cli.split(';')]
+
+        for cli in commands:
+            x = [x.strip() for x in cli.split(' ',1)]
+            if len(x) != 2:
+                x.append(None)
+            command,args = x
+
+            if command in Commands:
+                Commands[command][0](command, instrument, args)
+            else:
+                print(f"What? '{command}'")
+                do_help(None, instrument, None)
+
+    elif say_prompt:
+        say_prompt = False
+        sys.stdout.write("❓ ")
+
+Commands = {}
+import re
+def dyncmd(help_text):
+    # add the function to the dynamic command list:
+    #   { name: fn }
+    def decorator(func):
+        Commands[re.sub(r'_','-', re.sub(r'^do_','', func.__name__))] = [ func, help_text ]
+        return func
+    return decorator
+
+def want(instrument, klass):
+    dev = [x for x in instrument.sensors_present if x.__class__.__name__ == klass or x.pn == klass]
+    if len(dev) == 0:
+        print(f"No '{dev}' in sensors_present")
+        return None
+    return dev[0]
+
+@dyncmd("--- [a..d v]  # status, or Set the DAC's value: 0-65535")
+def do_dac(cmd, instrument, args):
+    dac = want(instrument, 'MCP4728_Quad_DAC')
+    if not dac:
+        return
+
+    args = args.split(' ') if args is not None else []
+    if len(args) != 2 and len(args) != 0:
+            print(f"What? {cmd} {args}")
+            do_help(None, instrument, 'dac')
+            return
+
+    if len(args) == 2:
+        channel,value = args 
+        if channel not in ('a','b','c','d'):
+            print(f"What? {cmd} {args}")
+            do_help(None, instrument, 'dac')
+            return
+        try:
+            value = int( value )
+        except ValueError:
+            print(f"value must be an int 0..65535")
+            do_help(None, instrument, 'dac')
+            return
+
+        dac.set(channel, value)
+
+    print(f"dac channels {dac.values}")
+
+@dyncmd("--- [on|off|t|f|+|-|y|n] # status, or turn 5v on/off")
+def do_5v(cmd, instrument, args):
+    dev = want(instrument, 'Supply_5V')
+    if not dev:
+        return
+
+    if args is not None:
+        if args in ['on','t','+', 'y']:
+            dev.enable()
+        elif args in ['off','f','-', 'n']:
+            dev.disable()
+        else:
+            print(f"What? {cmd} {args}")
+            do_help(None, instrument, '5v')
+            return
+
+    dev.read()
+    print(f"5v is {dev.enable_5V.value} @ {dev.counts} {dev.voltage}V")
+    return
+
+@dyncmd("--- [0..3]  # read led ADC [channel x]")
+def do_adc(cmd, instrument, args):
+    dev = want(instrument, 'ads1015_12_Bit_ADC')
+    if not dev:
+        return
+
+    dev.read()
+    gain, *rest = dev.values
+
+    if len(args) == 1:
+        try:
+            i = int(args[0])
+            if i<0 or i>3:
+                raise ValueError(args[0])
+        except ValueError:
+            print(f"channel must be an 0..3")
+            do_help(None, instrument, 'adc')
+            return
+        print(f"ADC {gain}x {rest[i*2]:5d} {rest[i*2+1]}V") 
+        
+
+    else:
+        print(f"ADC gain {gain}")
+        print(f"    # raw/voltage")
+        for raw,volt in zip( rest[0::2], rest[1::2] ):
+            print(f"    {raw:6d} : {volt}")
+
+import os
+@dyncmd("--- [globs]  # list files")
+def do_ls(cmd, instrument, args):
+    args = args.split(' ') if args is not None else []
+    args = [x.strip() for x in args]
+    if len(args) == 0:
+        args = ['/sd']
+
+    for path in args:
+        if not path.startswith('/'):
+            path = '/sd/' + path 
+
+        try:
+            isdir = os.stat( path )[0] & 1<<14
+        except OSError as e:
+            if 'No such' in str(e):
+                print(f"# No such: '{path}'")
+                return
+            raise e
+
+        if os.stat( path )[0] & 1<<14:
+            print(f"# {path}")
+            for fname in sorted(os.listdir(path)):
+                fs = os.stat(f"{path}/{fname}")
+                d = 'd' if fs[0] & 1<<14 else ' '
+                size = fs[6]
+                mtime = fs[8]
+                print(f"{d} {size:5d} {mtime:10d} {fname}")
+        else:
+            parts = path.split('/')
+            leaf = parts.pop()
+            dir = '/'.join(parts)
+            print(f"# path: '{dir}' / '{leaf}'")
+            print("File")
+
+                
+@dyncmd("--- # acquire a curve for dac->adc")
+#def do_t_dac2adc(cmd, instrument, args):
+def do_t(cmd, instrument, args):
+    if not instrument.PieceWise:
+        print("No instrument.PieceWise")
+        return
+
+    from software_modules import dac_adc_curve
+
+    o = dac_adc_curve.acquire(instrument, 'a', 0)
+    print(f"# Errors: {o.error}")
+
+@dyncmd("--- # list commands")
+def do_help(_, instrument, which):
+    for c in sorted(Commands.keys()):
+        if which is not None and c != which:
+            continue
+        print(f"{c:10s} : {Commands[c][1]}")
