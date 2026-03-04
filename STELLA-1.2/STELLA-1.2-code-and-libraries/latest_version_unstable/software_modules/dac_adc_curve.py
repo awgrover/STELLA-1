@@ -19,8 +19,9 @@ class DACADCCurve (curve_a_vs_b.PieceWise):
     Intervals = 24 # but we do 4x during the first 1/6 of range
     # Definitely shows effects of heating: dac results in higher mA measures
     # This is a crude cool-down between measures
-    CoolDownTime = 1.5 # secs, proportional to max_dac
+    CoolDownTime = 1.5 # secs, proportional to max_dac, arbitrary
     MaxDac = (1<<16) - 1 # should be from the mcp4728 object
+    ShuntResistance = 1000 # should be from the mcp4728 object
 
     def __init__(self, instrument, dac_channel, adc_channel):
         self.dac_channel = dac_channel # e.g. 'a'
@@ -147,7 +148,7 @@ class DACADCCurve (curve_a_vs_b.PieceWise):
 
         #gain, *values = self.adc.values
         volt = self.adc.voltage[0]
-        mA = int(round(volt*1000,1))
+        mA = int(round(volt*ShuntResistance,1))
         return mA
 
     def cleanup(self):
