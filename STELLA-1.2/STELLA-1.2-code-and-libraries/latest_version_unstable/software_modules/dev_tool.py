@@ -214,6 +214,17 @@ def do_tl(cmd, instrument, args):
             
         print( o.invert( mA ) )
 
+@dyncmd("--- # run the file-download page")
+def do_ww(cmd, instrument, args):
+    from software_modules import sd_httpd
+    pass
+
+@dyncmd("--- # connect wifi")
+def do_wifi(cmd, instrument, args):
+    from software_modules import wifi as inet_lan
+    inet_lan.connected()
+    print(f"Wifi is {inet_lan.is_connected()}")
+
 @dyncmd("--- # list commands")
 def do_help(_, instrument, which):
     for c in sorted(Commands.keys()):
