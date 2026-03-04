@@ -1,9 +1,14 @@
 print("✅ Loading dev_tools module")
 import supervisor, sys
 
+Loop = [] # things to call in loop
+
 say_prompt = True
 def loop(instrument):
     global say_prompt
+
+    for l in Loop:
+        l()
 
     if supervisor.runtime.serial_bytes_available:
         say_prompt = True # for next time
@@ -217,13 +222,15 @@ def do_tl(cmd, instrument, args):
 @dyncmd("--- # run the file-download page")
 def do_ww(cmd, instrument, args):
     from software_modules import sd_httpd
-    pass
+    sd_httpd.initialize()
+    if sd_httpd.loop not in Loop:
+        Loop.append( sd_httpd.loop )
 
 @dyncmd("--- # connect wifi")
 def do_wifi(cmd, instrument, args):
     from software_modules import wifi as inet_lan
-    inet_lan.connected()
-    print(f"Wifi is {inet_lan.is_connected()}")
+    print(f"Wifi was {inet_lan.is_connected()}")
+    Loop.append( inet_lan.loop )
 
 @dyncmd("--- # list commands")
 def do_help(_, instrument, which):

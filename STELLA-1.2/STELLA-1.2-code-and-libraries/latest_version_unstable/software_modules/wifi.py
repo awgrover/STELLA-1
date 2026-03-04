@@ -103,6 +103,9 @@ else:
         def is_connected():
             return wifi.radio.connected if wifi else False
 
+        def ipv4_address():
+            return wifi.radio.ipv4_address
+
         def connected():
             global first_time
 
@@ -116,7 +119,7 @@ else:
                     try:
                         # Connect to the Wi-Fi network
                         wifi.radio.connect(ssid, password)
-                        print(f"✅ Wifi {ssid}")
+                        print(f"✅ Wifi {ssid} : {wifi.radio.ipv4_address}")
                         return True
 
                     except OSError as e:
