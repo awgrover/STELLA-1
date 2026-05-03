@@ -148,7 +148,7 @@ class DACADCCurve (curve_a_vs_b.PieceWise):
 
         #gain, *values = self.adc.values
         volt = self.adc.voltage[0]
-        mA = int(round(volt*ShuntResistance,1))
+        mA = int(round(volt*self.ShuntResistance,1))
         return mA
 
     def cleanup(self):

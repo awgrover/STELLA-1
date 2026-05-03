@@ -221,10 +221,27 @@ def do_tl(cmd, instrument, args):
 
 @dyncmd("--- # run the file-download page")
 def do_ww(cmd, instrument, args):
+    do_wifi('x', instrument, [])
     from software_modules import sd_httpd
     sd_httpd.initialize()
     if sd_httpd.loop not in Loop:
         Loop.append( sd_httpd.loop )
+
+@dyncmd("--- # run ntp")
+def do_ntp(cmd, instrument, args):
+    do_wifi('x', instrument, [])
+    from software_modules import ntp
+    ntp.initialize(instrument)
+    if ntp.loop not in Loop:
+        Loop.append( ntp.loop )
+
+@dyncmd("--- # run ntp")
+def do_mdns(cmd, instrument, args):
+    do_wifi('x', instrument, [])
+    from software_modules import mdns
+    mdns.initialize(f"stella-{instrument.uid}")
+    if mdns.loop not in Loop:
+        Loop.append( mdns.loop )
 
 @dyncmd("--- # connect wifi")
 def do_wifi(cmd, instrument, args):
@@ -232,8 +249,21 @@ def do_wifi(cmd, instrument, args):
     print(f"Wifi was {inet_lan.is_connected()}")
     Loop.append( inet_lan.loop )
 
+@dyncmd("--- # battery voltage/%")
+def do_battery(cmd, instrument, args):
+    from software_modules import every
+    battery = want(instrument, 'max1704x') or want(instrument, 'lc709203f')
+    say_battery = every.Every(10)
+    def p_bat():
+        if say_battery():
+            battery.read()
+            print("Battery: {} {}% ".format(*battery.values))
+    Loop.append( p_bat )
+
 @dyncmd("--- # list commands")
 def do_help(_, instrument, which):
+    if which is None:
+        print("# cmd[; cmd]...")
     for c in sorted(Commands.keys()):
         if which is not None and c != which:
             continue

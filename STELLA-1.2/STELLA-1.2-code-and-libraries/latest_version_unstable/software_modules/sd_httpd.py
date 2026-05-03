@@ -141,7 +141,6 @@ def loop():
 
     # we start/stop as we detect the inet connection
 
-    sys.stdout.write('.')
     if inet_lan.connected():
         if was_connected:
             try:
